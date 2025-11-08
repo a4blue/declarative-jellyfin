@@ -369,37 +369,6 @@ with lib; let
         configDerivations
       )}
 
-          ${
-        lib.optionalString cfg.system.isStartupWizardCompleted
-        # bash
-        ''
-          # We need to generate a valid migrations.xml file if it's a first run and
-          # `services.declarative-jellyfin.system.IsStartupWizardCompleted=true`
-          # otherwise jellyfin will try and run deprecated/old migrations, see:
-          # https://github.com/jellyfin/jellyfin/issues/12254
-          if [ ! -f "${config.services.jellyfin.configDir}/migrations.xml" ]; then
-            echo "First time run and no migrations.xml. We run jellyfin once to generate it..."
-            echo "Starting jellyfin with IsStartupWizardCompleted = false"
-            ${pkgs.xmlstarlet}/bin/xmlstarlet ed -L -u "//IsStartupWizardCompleted" -v "false" "${config.services.jellyfin.configDir}/system.xml"
-            ${jellyfin-exec} & disown
-            echo "Waiting for jellyfin to generate migrations.xml"
-            until [ -f "${config.services.jellyfin.configDir}/migrations.xml" ]
-            do
-              sleep 1
-            done
-            sleep 5
-            echo "migrations.xml generated! Restarting jellyfin..."
-            echo "migrations.xml:"
-            cat "${config.services.jellyfin.configDir}/migrations.xml"
-            ${pkgs.procps}/bin/pkill -15 -f ${config.services.jellyfin.package}
-            echo "Waiting for jellyfin to shut down properly"
-            while ${pkgs.ps}/bin/ps axg | ${pkgs.gnugrep}/bin/grep -vw grep | ${pkgs.gnugrep}/bin/grep -w ${config.services.jellyfin.package} > /dev/null; do sleep 1 && printf "."; done
-            echo "Jellyfin terminated. Resetting with IsStartupWizardCompleted set to true"
-            ${pkgs.xmlstarlet}/bin/xmlstarlet ed -L -u "//IsStartupWizardCompleted" -v "true" "${config.services.jellyfin.configDir}/system.xml"
-          fi
-        ''
-      }
-
         # Make sure there is a database
         if [ ! -e "${config.services.jellyfin.dataDir}/data/${dbname}" ]; then
           ${print "No DB found. First time run detected. Launching jellyfin once to generate initial config + DB..."}
